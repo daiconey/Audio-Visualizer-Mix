@@ -85,7 +85,7 @@
                 <div class="flex gap-2">
                     <button id="btn-mic" class="flex-1 bg-gray-800/80 hover:bg-gray-700 py-2.5 rounded-lg text-sm transition-colors border border-gray-700 flex items-center justify-center gap-2">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
-                        マイク
+                        <span id="text-mic">マイク</span>
                     </button>
                     <label class="flex-1 bg-gray-800/80 hover:bg-gray-700 py-2.5 rounded-lg text-sm text-center cursor-pointer transition-colors border border-gray-700 flex items-center justify-center gap-2">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
@@ -189,6 +189,7 @@
         let dataArrayFreq; // 周波数データ
         let bufferLength;
         let isAudioInitialized = false;
+        let isMicActive = false; // マイクの状態を管理
 
         // State
         let activeLayers = ['wave', 'bars'];
@@ -289,6 +290,10 @@
 
         function disconnectSource() {
             if (sourceNode) {
+                // マイクのストリームを使用している場合、ブラウザのマイク使用状態を完全に解除する
+                if (sourceNode.mediaStream) {
+                    sourceNode.mediaStream.getTracks().forEach(track => track.stop());
+                }
                 sourceNode.disconnect();
                 sourceNode = null;
             }
@@ -296,10 +301,23 @@
             audioPlayer.removeAttribute('src');
             audioPlayer.load();
             audioPlayer.classList.add('hidden');
+            
+            // マイクボタンのUIリセット
+            isMicActive = false;
+            btnMic.classList.remove('border-cyan-500', 'text-cyan-400', 'bg-cyan-900/30');
+            const textMic = document.getElementById('text-mic');
+            if (textMic) textMic.textContent = 'マイク';
         }
 
         // マイク入力
         btnMic.addEventListener('click', async () => {
+            if (isMicActive) {
+                // すでにマイクがオンの場合はオフにする
+                disconnectSource();
+                statusText.classList.add('hidden');
+                return;
+            }
+
             try {
                 await initAudioContext();
                 disconnectSource();
@@ -311,14 +329,18 @@
                 sourceNode.connect(analyser);
                 // マイク入力はスピーカー(destination)に繋がない（ハウリング防止）
 
-                statusText.textContent = 'マイク入力中';
+                statusText.textContent = 'マイク入力中 (クリックでオフ)';
                 statusText.classList.remove('animate-pulse');
-                btnMic.classList.add('border-cyan-500', 'text-cyan-400');
+                btnMic.classList.add('border-cyan-500', 'text-cyan-400', 'bg-cyan-900/30');
+                const textMic = document.getElementById('text-mic');
+                if (textMic) textMic.textContent = 'マイク停止';
+                isMicActive = true;
             } catch (err) {
                 console.error('マイクの取得に失敗しました:', err);
                 statusText.textContent = 'マイクの許可が必要です';
                 statusText.classList.remove('text-cyan-400');
                 statusText.classList.add('text-red-400');
+                isMicActive = false;
             }
         });
 
