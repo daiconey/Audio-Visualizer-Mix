@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Audio Visualizer Mix</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 0;
+        }
+        .glass-panel {
+            background: rgba(15, 15, 20, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+        }
+        
+        /* カスタムスクロールバー（非表示） */
+        ::-webkit-scrollbar { display: none; }
+        
+        /* レンジスライダーのカスタマイズ */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #fff;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #4b5563;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- メインキャンバス -->
+    <canvas id="canvas"></canvas>
+
+    <!-- UIを開くボタン (初期非表示) -->
+    <button id="btn-show-ui" class="absolute top-4 left-4 glass-panel p-3 rounded-full z-10 hidden hover:bg-white/10 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+    </button>
+
+    <!-- コントロールパネル -->
+    <div id="ui-panel" class="absolute top-4 left-4 glass-panel p-5 rounded-2xl w-80 flex flex-col gap-6 z-20 transition-all duration-300 transform origin-top-left">
+        <div class="flex justify-between items-center">
+            <h1 class="text-xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-purple-400 to-pink-400">
+                Visualizer Mix
+            </h1>
+            <button id="btn-hide-ui" class="text-gray-400 hover:text-white transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+
+        <!-- 音声ソース -->
+        <div class="space-y-3">
+            <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Audio Source</h2>
+            <div class="flex flex-col gap-2">
+                <div class="flex gap-2">
+                    <button id="btn-mic" class="flex-1 bg-gray-800/80 hover:bg-gray-700 py-2.5 rounded-lg text-sm transition-colors border border-gray-700 flex items-center justify-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+                        マイク
+                    </button>
+                    <label class="flex-1 bg-gray-800/80 hover:bg-gray-700 py-2.5 rounded-lg text-sm text-center cursor-pointer transition-colors border border-gray-700 flex items-center justify-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        ファイル
+                        <input type="file" id="file-input" accept="audio/*" class="hidden">
+                    </label>
+                </div>
+                <button id="btn-sample" class="w-full bg-indigo-600/80 hover:bg-indigo-500 py-2.5 rounded-lg text-sm transition-colors border border-indigo-500 flex items-center justify-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                    サンプル音源を再生
+                </button>
+            </div>
+            <audio id="audio-player" controls class="w-full hidden h-8"></audio>
+            <div id="status-text" class="text-xs text-cyan-400 animate-pulse hidden">音声入力を待機中...</div>
+        </div>
+
+        <!-- レイヤー (ミックス) -->
+        <div class="space-y-3">
+            <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Layers (Mixable)</h2>
+            <div class="flex flex-col gap-2">
+                <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-white/5 cursor-pointer transition-colors">
+                    <input type="checkbox" value="wave" class="layer-toggle w-4 h-4 rounded border-gray-600 text-cyan-500 bg-gray-700" checked>
+                    <span class="text-sm">オーシャン・ウェーブ</span>
+                    <div class="ml-auto w-3 h-3 rounded-full bg-cyan-500 shadow-[0_0_8px_rgba(6,182,212,0.8)]"></div>
+                </label>
+                <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-white/5 cursor-pointer transition-colors">
+                    <input type="checkbox" value="bars" class="layer-toggle w-4 h-4 rounded border-gray-600 text-purple-500 bg-gray-700" checked>
+                    <span class="text-sm">スペクトラム・バー</span>
+                    <div class="ml-auto w-3 h-3 rounded-full bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.8)]"></div>
+                </label>
+                <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-white/5 cursor-pointer transition-colors">
+                    <input type="checkbox" value="circle" class="layer-toggle w-4 h-4 rounded border-gray-600 text-pink-500 bg-gray-700">
+                    <span class="text-sm">サークル・リング</span>
+                    <div class="ml-auto w-3 h-3 rounded-full bg-pink-500 shadow-[0_0_8px_rgba(236,72,153,0.8)]"></div>
+                </label>
+                <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-white/5 cursor-pointer transition-colors">
+                    <input type="checkbox" value="particles" class="layer-toggle w-4 h-4 rounded border-gray-600 text-yellow-500 bg-gray-700">
+                    <span class="text-sm">ビート・パーティクル</span>
+                    <div class="ml-auto w-3 h-3 rounded-full bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.8)]"></div>
+                </label>
+            </div>
+        </div>
+
+        <!-- エフェクト -->
+        <div class="space-y-3">
+            <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Dynamic Effects</h2>
+            
+            <label class="flex items-center justify-between p-3 rounded-lg bg-indigo-500/10 border border-indigo-500/30 cursor-pointer hover:bg-indigo-500/20 transition-colors">
+                <div class="flex flex-col">
+                    <span class="text-sm font-medium text-indigo-300">オートミックス・モード</span>
+                    <span class="text-xs text-indigo-400/70">刻一刻と形や色が変化します</span>
+                </div>
+                <div class="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
+                    <input type="checkbox" id="auto-mix" class="toggle-checkbox absolute block w-5 h-5 rounded-full bg-white border-4 border-gray-600 appearance-none cursor-pointer transition-transform duration-200 ease-in-out checked:translate-x-5 checked:border-indigo-500"/>
+                    <label for="auto-mix" class="toggle-label block overflow-hidden h-5 rounded-full bg-gray-600 cursor-pointer"></label>
+                </div>
+            </label>
+
+            <div class="pt-2">
+                <div class="flex justify-between mb-1">
+                    <span class="text-xs text-gray-400">残像 (Motion Blur)</span>
+                </div>
+                <input type="range" id="blur-slider" min="0" max="95" value="30" class="w-full">
+            </div>
+        </div>
+    </div>
+
+    <!-- パーティクルのスタイル (Toggle用) -->
+    <style>
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #6366f1;
+        }
+    </style>
+
+    <script>
+        /**
+         * System Setup & Variables
+         */
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d', { alpha: false }); // パフォーマンス最適化
+        let width, height;
+
+        // UI Elements
+        const uiPanel = document.getElementById('ui-panel');
+        const btnHideUi = document.getElementById('btn-hide-ui');
+        const btnShowUi = document.getElementById('btn-show-ui');
+        const btnMic = document.getElementById('btn-mic');
+        const fileInput = document.getElementById('file-input');
+        const btnSample = document.getElementById('btn-sample');
+        const audioPlayer = document.getElementById('audio-player');
+        const statusText = document.getElementById('status-text');
+        const layerToggles = document.querySelectorAll('.layer-toggle');
+        const autoMixToggle = document.getElementById('auto-mix');
+        const blurSlider = document.getElementById('blur-slider');
+
+        // Audio Variables
+        let audioContext;
+        let analyser;
+        let sourceNode;
+        let dataArrayTime; // 波形データ
+        let dataArrayFreq; // 周波数データ
+        let bufferLength;
+        let isAudioInitialized = false;
+
+        // State
+        let activeLayers = ['wave', 'bars'];
+        let isAutoMix = false;
+        let motionBlur = 0.3; // 1 - (slider / 100)
+        let animationId;
+        let time = 0;
+
+        // Particles System
+        const particles = [];
+        const NUM_PARTICLES = 100;
+
+        /**
+         * Initialize & Resize handling
+         */
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            // パーティクル初期化
+            if(particles.length === 0) {
+                for(let i=0; i<NUM_PARTICLES; i++) {
+                    particles.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        vx: (Math.random() - 0.5) * 2,
+                        vy: (Math.random() - 0.5) * 2,
+                        size: Math.random() * 3 + 1,
+                        baseIndex: Math.floor(Math.random() * 64) // どの周波数帯域に反応するか
+                    });
+                }
+            }
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        /**
+         * UI Event Listeners
+         */
+        btnHideUi.addEventListener('click', () => {
+            uiPanel.classList.add('scale-95', 'opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                uiPanel.classList.add('hidden');
+                btnShowUi.classList.remove('hidden');
+            }, 300);
+        });
+
+        btnShowUi.addEventListener('click', () => {
+            uiPanel.classList.remove('hidden');
+            btnShowUi.classList.add('hidden');
+            // 少し遅らせてアニメーション
+            requestAnimationFrame(() => {
+                uiPanel.classList.remove('scale-95', 'opacity-0', 'pointer-events-none');
+            });
+        });
+
+        layerToggles.forEach(toggle => {
+            toggle.addEventListener('change', updateActiveLayers);
+        });
+
+        function updateActiveLayers() {
+            activeLayers = Array.from(layerToggles)
+                                .filter(t => t.checked)
+                                .map(t => t.value);
+        }
+
+        autoMixToggle.addEventListener('change', (e) => {
+            isAutoMix = e.target.checked;
+        });
+
+        blurSlider.addEventListener('input', (e) => {
+            // 0 ~ 95 の値を、アルファ値 (1.0 ~ 0.05) に変換。
+            // 値が大きい(残像強い)ほど、塗りつぶすアルファ値が小さくなる
+            motionBlur = 1 - (e.target.value / 100);
+        });
+
+        /**
+         * Audio Setup
+         */
+        async function initAudioContext() {
+            if (audioContext) {
+                if (audioContext.state === 'suspended') {
+                    await audioContext.resume();
+                }
+                return;
+            }
+            
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            audioContext = new AudioContextClass();
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 1024; // 精度（高くすると細かいが重い）
+            analyser.smoothingTimeConstant = 0.8; // なめらかさ
+            
+            bufferLength = analyser.frequencyBinCount;
+            dataArrayTime = new Uint8Array(bufferLength);
+            dataArrayFreq = new Uint8Array(bufferLength);
+            isAudioInitialized = true;
+        }
+
+        function disconnectSource() {
+            if (sourceNode) {
+                sourceNode.disconnect();
+                sourceNode = null;
+            }
+            audioPlayer.pause();
+            audioPlayer.removeAttribute('src');
+            audioPlayer.load();
+            audioPlayer.classList.add('hidden');
+        }
+
+        // マイク入力
+        btnMic.addEventListener('click', async () => {
+            try {
+                await initAudioContext();
+                disconnectSource();
+                statusText.classList.remove('hidden');
+                statusText.textContent = 'マイク接続中...';
+
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                sourceNode = audioContext.createMediaStreamSource(stream);
+                sourceNode.connect(analyser);
+                // マイク入力はスピーカー(destination)に繋がない（ハウリング防止）
+
+                statusText.textContent = 'マイク入力中';
+                statusText.classList.remove('animate-pulse');
+                btnMic.classList.add('border-cyan-500', 'text-cyan-400');
+            } catch (err) {
+                console.error('マイクの取得に失敗しました:', err);
+                statusText.textContent = 'マイクの許可が必要です';
+                statusText.classList.remove('text-cyan-400');
+                statusText.classList.add('text-red-400');
+            }
+        });
+
+        // ファイル入力
+        fileInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            try {
+                await initAudioContext();
+                disconnectSource();
+                
+                btnMic.classList.remove('border-cyan-500', 'text-cyan-400');
+                statusText.classList.add('hidden');
+
+                // ローカルファイル用にCORS設定をリセット
+                audioPlayer.removeAttribute('crossOrigin');
+                const url = URL.createObjectURL(file);
+                audioPlayer.src = url;
+                audioPlayer.classList.remove('hidden');
+                
+                sourceNode = audioContext.createMediaElementSource(audioPlayer);
+                sourceNode.connect(analyser);
+                analyser.connect(audioContext.destination); // ファイルはスピーカーから音を出す
+                
+                await audioPlayer.play();
+            } catch (error) {
+                console.error("ファイルの再生に失敗しました:", error);
+                statusText.textContent = "再生エラーが発生しました。";
+                statusText.classList.remove('hidden', 'text-cyan-400');
+                statusText.classList.add('text-red-400');
+            }
+        });
+
+        // サンプル音源の再生
+        btnSample.addEventListener('click', async () => {
+            try {
+                await initAudioContext();
+                disconnectSource();
+                
+                btnMic.classList.remove('border-cyan-500', 'text-cyan-400');
+                statusText.classList.add('hidden');
+
+                // 外部URLの波形データを取得するために必須
+                audioPlayer.crossOrigin = "anonymous";
+                // 多くのブラウザでサポートされているMP3形式の音源に変更
+                audioPlayer.src = "https://s3-us-west-2.amazonaws.com/s.cdpn.io/858/outfoxing.mp3";
+                audioPlayer.classList.remove('hidden');
+                
+                sourceNode = audioContext.createMediaElementSource(audioPlayer);
+                sourceNode.connect(analyser);
+                analyser.connect(audioContext.destination);
+                
+                await audioPlayer.play();
+            } catch (error) {
+                console.error("サンプル音源の再生に失敗しました:", error);
+                statusText.textContent = "音源の再生がサポートされていないか、ブロックされました。";
+                statusText.classList.remove('hidden', 'text-cyan-400');
+                statusText.classList.add('text-red-400');
+            }
+        });
+
+        /**
+         * Drawing Functions (各レイヤー)
+         */
+        
+        // 1. ウェーブ (Time Domain)
+        function drawWave(ctx, timeOffset) {
+            ctx.beginPath();
+            const sliceWidth = width / bufferLength;
+            let x = 0;
+
+            for (let i = 0; i < bufferLength; i++) {
+                // オートミックス時は波をうねらせる
+                let autoMod = isAutoMix ? Math.sin(time + i * 0.01) * 20 : 0;
+                let v = dataArrayTime[i] / 128.0; // 0.0 ~ 2.0
+                let y = (v * height / 2) + autoMod;
+
+                if (i === 0) {
+                    ctx.moveTo(x, y);
+                } else {
+                    ctx.lineTo(x, y);
+                }
+                x += sliceWidth;
+            }
+
+            ctx.lineTo(width, height / 2);
+            
+            let hue = isAutoMix ? (time * 50) % 360 : 190; // Default Cyan
+            ctx.lineWidth = isAutoMix ? 2 + Math.abs(Math.sin(time)*3) : 2;
+            ctx.strokeStyle = `hsla(${hue}, 100%, 60%, 0.8)`;
+            
+            if(isAutoMix) {
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = `hsla(${hue}, 100%, 60%, 1)`;
+            } else {
+                ctx.shadowBlur = 0;
+            }
+
+            ctx.stroke();
+            ctx.shadowBlur = 0; // reset
+        }
+
+        // 2. バー (Frequency Domain)
+        function drawBars(ctx) {
+            // 中心から左右に広がるバー
+            const barCount = 60; // 表示するバーの数
+            const step = Math.floor(bufferLength / 2 / barCount);
+            const barWidth = (width / barCount) * 0.8;
+            
+            let hueBase = isAutoMix ? (time * 30 + 100) % 360 : 280; // Default Purple
+            
+            for (let i = 0; i < barCount; i++) {
+                const dataIndex = i * step;
+                const value = dataArrayFreq[dataIndex];
+                const percent = value / 255;
+                const barHeight = percent * height * 0.6;
+                
+                // 動的要素
+                let autoOffset = isAutoMix ? Math.sin(time*2 + i*0.1) * 20 : 0;
+                let h = barHeight + Math.abs(autoOffset);
+                
+                const x = i * (width / barCount) + (width / barCount - barWidth) / 2;
+                const y = height - h;
+                
+                let hue = (hueBase + (i/barCount)*60) % 360;
+                
+                // グラデーション塗り
+                let grad = ctx.createLinearGradient(x, y, x, height);
+                grad.addColorStop(0, `hsla(${hue}, 90%, 60%, 0.9)`);
+                grad.addColorStop(1, `hsla(${hue}, 90%, 20%, 0.1)`);
+                
+                ctx.fillStyle = grad;
+                
+                // 丸みを帯びた矩形
+                ctx.beginPath();
+                ctx.roundRect(x, y, barWidth, h, [barWidth/2, barWidth/2, 0, 0]);
+                ctx.fill();
+            }
+        }
+
+        // 3. サークル (Frequency Domain)
+        function drawCircle(ctx) {
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const baseRadius = isAutoMix ? Math.min(width, height) * 0.2 + Math.sin(time)*20 : Math.min(width, height) * 0.2;
+            
+            const linesCount = 120;
+            const step = Math.floor(bufferLength / 3 / linesCount);
+            
+            let hueBase = isAutoMix ? (time * 80 + 200) % 360 : 330; // Default Pink
+
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            
+            // 全体を少し回転させる
+            if(isAutoMix) ctx.rotate(time * 0.2);
+
+            for (let i = 0; i < linesCount; i++) {
+                const value = dataArrayFreq[i * step];
+                const percent = value / 255;
+                const amplitude = percent * (Math.min(width, height) * 0.25);
+                
+                const angle = (i / linesCount) * Math.PI * 2;
+                const innerRadius = baseRadius;
+                const outerRadius = baseRadius + amplitude;
+                
+                const x1 = Math.cos(angle) * innerRadius;
+                const y1 = Math.sin(angle) * innerRadius;
+                const x2 = Math.cos(angle) * outerRadius;
+                const y2 = Math.sin(angle) * outerRadius;
+                
+                let hue = (hueBase + (i/linesCount)*90) % 360;
+                
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.lineWidth = isAutoMix ? 3 + percent*2 : 3;
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = `hsla(${hue}, 90%, 60%, ${0.5 + percent*0.5})`;
+                ctx.stroke();
+            }
+            
+            ctx.restore();
+        }
+
+        // 4. パーティクル (Frequency Domainベースの動き)
+        function drawParticles(ctx) {
+            let hueBase = isAutoMix ? (time * 100) % 360 : 45; // Default Yellow
+            
+            // 平均周波数を計算して全体の動きに影響を与える
+            let avgFreq = 0;
+            for(let i=0; i<100; i++) avgFreq += dataArrayFreq[i];
+            avgFreq /= 100;
+            const burst = avgFreq > 200; // キックなどの強い音
+
+            particles.forEach(p => {
+                // 音声データから該当帯域の値を取得
+                const audioVal = dataArrayFreq[p.baseIndex];
+                const intensity = audioVal / 255;
+                
+                // 動かす
+                let speedMult = burst ? 5 : (1 + intensity * 2);
+                
+                if(isAutoMix) {
+                    p.x += (p.vx + Math.sin(time + p.y*0.01)) * speedMult;
+                    p.y += (p.vy + Math.cos(time + p.x*0.01)) * speedMult;
+                } else {
+                    p.x += p.vx * speedMult;
+                    p.y += p.vy * speedMult;
+                    // 音が大きいと上に昇る傾向
+                    p.y -= intensity * 3;
+                }
+
+                // 画面外に出たらループ
+                if (p.x < 0) p.x = width;
+                if (p.x > width) p.x = 0;
+                if (p.y < 0) p.y = height;
+                if (p.y > height) p.y = 0;
+
+                // 描画
+                let currentSize = p.size + (intensity * 10);
+                if(burst && isAutoMix) currentSize *= 1.5;
+                
+                let hue = (hueBase + p.baseIndex) % 360;
+                
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, currentSize, 0, Math.PI * 2);
+                ctx.fillStyle = `hsla(${hue}, 90%, 60%, ${0.3 + intensity * 0.7})`;
+                
+                if(intensity > 0.5) {
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = `hsla(${hue}, 90%, 60%, 1)`;
+                } else {
+                    ctx.shadowBlur = 0;
+                }
+                
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            });
+        }
+
+        /**
+         * Main Render Loop
+         */
+        let dummyTime = 0;
+        function render() {
+            // 前のフレームを半透明で塗りつぶす (Motion Blur効果)
+            // 完全な黒ではなく、motionBlurスライダーの値に基づいたアルファ値を使用
+            ctx.fillStyle = `rgba(5, 5, 5, ${motionBlur})`;
+            // clearRectの代わりにfillRectを使って軌跡を残す
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillRect(0, 0, width, height);
+            
+            time += 0.016; // 約60fpsの経過時間
+
+            // データの取得
+            if (isAudioInitialized && analyser) {
+                analyser.getByteTimeDomainData(dataArrayTime);
+                analyser.getByteFrequencyData(dataArrayFreq);
+            } else {
+                // オーディオ未接続時はダミーデータで漂わせる
+                if(!dataArrayTime) {
+                    dataArrayTime = new Uint8Array(256);
+                    dataArrayFreq = new Uint8Array(256);
+                    bufferLength = 256;
+                }
+                dummyTime += 0.03;
+                for(let i=0; i<bufferLength; i++) {
+                    dataArrayTime[i] = 128 + Math.sin(dummyTime + i * 0.05) * 30 * Math.sin(dummyTime * 0.2);
+                    dataArrayFreq[i] = Math.abs(Math.sin(dummyTime * 0.5 + i * 0.1)) * 80;
+                }
+            }
+
+            // オートミックス時の全体エフェクト
+            if (isAutoMix) {
+                ctx.save();
+                // 画面中央を中心に少しだけズームしたり回転させたりする
+                const scale = 1.0 + Math.sin(time) * 0.05;
+                ctx.translate(width/2, height/2);
+                ctx.scale(scale, scale);
+                // 合成モードを変えて光が重なるようにする
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.translate(-width/2, -height/2);
+            }
+
+            // アクティブなレイヤーを描画
+            if (activeLayers.includes('wave')) drawWave(ctx, time);
+            if (activeLayers.includes('bars')) drawBars(ctx);
+            if (activeLayers.includes('circle')) drawCircle(ctx);
+            if (activeLayers.includes('particles')) drawParticles(ctx);
+
+            if (isAutoMix) {
+                ctx.restore();
+            }
+
+            animationId = requestAnimationFrame(render);
+        }
+
+        // Start loop
+        render();
+
+    </script>
+</body>
+</html>
